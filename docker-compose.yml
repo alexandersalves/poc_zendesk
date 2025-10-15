@@ -1,0 +1,52 @@
+services:
+  api-zendesk:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    volumes:
+      - .:/app
+    ports:
+      - "8006:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://zendeskuser:zendeskpassword@database-zendesk:5432/zendeskdb
+    env_file:
+      - backend/.env
+    depends_on:
+      database-zendesk:
+        condition: service_healthy
+
+  database-zendesk:
+    image: docker.artifactory.eu.scor.local/postgis/postgis:15-3.3
+    restart: always
+    environment:
+      POSTGRES_USER: zendeskuser
+      POSTGRES_PASSWORD: zendeskpassword
+      POSTGRES_DB: zendeskdb
+    ports:
+      - "5412:5432"
+    volumes:
+      - postgres_data_agronext_zendesk:/var/lib/postgresql/data
+      - ../scripts/db/:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "pg_isready", "-d", "zendeskdb", "-U", "zendeskuser"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  frontend-zendesk:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "5113:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - VITE_API_URL=http://localhost:8006
+    command: ["npm", "run", "dev"]
+    depends_on:
+      - api-zendesk
+
+volumes:
+  postgres_data_agronext_zendesk:
